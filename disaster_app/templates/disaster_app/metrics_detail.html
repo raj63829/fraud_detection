@@ -1,0 +1,314 @@
+{% extends 'base.html' %}
+{% block title %}DisasterAI — Model Metrics{% endblock %}
+{% block extra_css %}
+<style>
+.premium-card {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.05);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3), inset 0 1px 0 rgba(255,255,255,0.05);
+  transition: transform 0.3s ease, box-shadow 0.3s ease;
+  background: linear-gradient(145deg, var(--bg-card), #0d121c);
+  padding: 1.75rem;
+  border-radius: 16px;
+}
+.premium-card:hover {
+  transform: translateY(-4px);
+  box-shadow: 0 15px 40px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(255,255,255,0.05);
+}
+.cm-card:hover { border-color: rgba(168,85,247,0.3); }
+.feat-card:hover { border-color: rgba(245,158,11,0.3); }
+.card-glow {
+  position: absolute;
+  top: 0; right: 0; bottom: 0; left: 0;
+  pointer-events: none;
+  z-index: 0;
+}
+.premium-card > * {
+  position: relative;
+  z-index: 1;
+}
+</style>
+{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-3">
+  <div>
+    <a href="{% url 'metrics_list' %}" style="color:var(--text-muted); font-size:.88rem; text-decoration:none"><i class="fas fa-arrow-left me-1"></i>Back to Metrics</a>
+    <h1 class="section-title mt-1">{{ m.get_disaster_type_display }} — {{ m.get_algorithm_display }}</h1>
+    <p class="section-sub mb-0">Trained on: {{ m.trained_at|date:"M d, Y H:i" }}</p>
+  </div>
+  <div class="d-flex gap-2">
+    <a href="{% url 'predict' %}?type={{ m.disaster_type }}&algo={{ m.algorithm }}" class="btn btn-primary-custom">
+      <i class="fas fa-bolt me-2"></i>Use for Prediction
+    </a>
+    <a href="{% url 'compare' %}" class="btn btn-outline-custom">
+      <i class="fas fa-scale-balanced me-2"></i>Compare
+    </a>
+  </div>
+</div>
+
+<!-- METRICS CARDS -->
+<div class="row g-3 mb-4">
+  <div class="col-6 col-md-3">
+    <div class="metric-box">
+      <div class="val" style="color:var(--accent-green)">{{ m.accuracy|floatformat:1 }}%</div>
+      <div class="lbl">Accuracy</div>
+      <div class="progress-custom mt-2"><div class="progress-fill" style="width:{{ m.accuracy|floatformat:0 }}%;background:var(--accent-green)"></div></div>
+    </div>
+  </div>
+  <div class="col-6 col-md-3">
+    <div class="metric-box">
+      <div class="val" style="color:var(--accent-blue)">{{ m.precision|floatformat:1 }}%</div>
+      <div class="lbl">Precision</div>
+      <div class="progress-custom mt-2"><div class="progress-fill" style="width:{{ m.precision|floatformat:0 }}%;background:var(--accent-blue)"></div></div>
+    </div>
+  </div>
+  <div class="col-6 col-md-3">
+    <div class="metric-box">
+      <div class="val" style="color:var(--accent-teal)">{{ m.recall|floatformat:1 }}%</div>
+      <div class="lbl">Recall</div>
+      <div class="progress-custom mt-2"><div class="progress-fill" style="width:{{ m.recall|floatformat:0 }}%;background:var(--accent-teal)"></div></div>
+    </div>
+  </div>
+  <div class="col-6 col-md-3">
+    <div class="metric-box">
+      <div class="val" style="color:var(--accent-amber)">{{ m.f1_score|floatformat:1 }}%</div>
+      <div class="lbl">F1-Score</div>
+      <div class="progress-custom mt-2"><div class="progress-fill" style="width:{{ m.f1_score|floatformat:0 }}%;background:var(--accent-amber)"></div></div>
+    </div>
+  </div>
+</div>
+
+<div class="row g-4 mb-4">
+  <!-- CONFUSION MATRIX -->
+  <div class="col-md-6">
+    <div class="premium-card cm-card h-100">
+      <div class="card-glow" style="background: radial-gradient(circle at top right, rgba(168,85,247,0.15), transparent 70%);"></div>
+      <h5 style="font-weight:800; margin-bottom:1.5rem; display: flex; align-items: center; text-transform: uppercase; letter-spacing: 1px; font-size: 0.95rem; color: #fff;">
+        <div style="width:32px; height:32px; border-radius:8px; background:rgba(168,85,247,0.2); display:flex; align-items:center; justify-content:center; margin-right:12px; border:1px solid rgba(168,85,247,0.4);">
+          <i class="fas fa-grid" style="color:var(--accent-purple)"></i>
+        </div>
+        Confusion Matrix
+      </h5>
+      <div class="canvas-container d-flex justify-content-center">
+        <canvas id="cmChart" height="280"></canvas>
+      </div>
+    </div>
+  </div>
+
+  <!-- FEATURE IMPORTANCE -->
+  <div class="col-md-6">
+    <div class="premium-card feat-card h-100">
+      <div class="card-glow" style="background: radial-gradient(circle at top right, rgba(245,158,11,0.15), transparent 70%);"></div>
+      <h5 style="font-weight:800; margin-bottom:1.5rem; display: flex; align-items: center; text-transform: uppercase; letter-spacing: 1px; font-size: 0.95rem; color: #fff;">
+        <div style="width:32px; height:32px; border-radius:8px; background:rgba(245,158,11,0.2); display:flex; align-items:center; justify-content:center; margin-right:12px; border:1px solid rgba(245,158,11,0.4);">
+          <i class="fas fa-ranking-star" style="color:var(--accent-amber)"></i>
+        </div>
+        Feature Importance
+      </h5>
+      <div class="canvas-container" style="position: relative; height: 280px; width: 100%;">
+      {% if feat_labels_json != '[]' %}
+        <canvas id="featChart"></canvas>
+      {% else %}
+        <div class="text-center py-5 h-100 d-flex flex-column justify-content-center" style="color:var(--text-muted); background:rgba(255,255,255,0.02); border-radius:12px; border:1px dashed var(--border);">
+          <i class="fas fa-chart-bar fa-2x mb-3" style="opacity:0.3"></i>
+          <p class="mb-0" style="font-size:0.9rem">Feature importance not available<br>for {{ m.get_algorithm_display }}</p>
+        </div>
+      {% endif %}
+      </div>
+    </div>
+  </div>
+</div>
+
+  <!-- PER-CLASS METRICS TABLE -->
+  <div class="col-12">
+    <div class="card-dark">
+      <h5 style="font-weight:700; margin-bottom:1.25rem">
+        <i class="fas fa-table me-2" style="color:var(--accent-teal)"></i>Classification Summary
+      </h5>
+      <div class="row g-3">
+        {% for cls in classes %}
+        <div class="col-md-4">
+          <div class="card-dark2 text-center">
+            <div style="font-weight:700; font-size:1.1rem; margin-bottom:.5rem">{{ cls }}</div>
+            <div style="font-size:.8rem; color:var(--text-muted)">Class Label</div>
+          </div>
+        </div>
+        {% endfor %}
+      </div>
+      <div class="mt-3 p-3" style="background:var(--bg-card2);border-radius:8px">
+        <div class="row text-center g-2">
+          <div class="col-4"><div style="font-weight:700;color:var(--accent-green)">{{ m.accuracy|floatformat:2 }}%</div><div style="font-size:.75rem;color:var(--text-muted)">Overall Accuracy</div></div>
+          <div class="col-4"><div style="font-weight:700;color:var(--accent-blue)">{{ m.precision|floatformat:2 }}%</div><div style="font-size:.75rem;color:var(--text-muted)">Weighted Precision</div></div>
+          <div class="col-4"><div style="font-weight:700;color:var(--accent-amber)">{{ m.f1_score|floatformat:2 }}%</div><div style="font-size:.75rem;color:var(--text-muted)">Weighted F1</div></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+{% endblock %}
+{% block extra_js %}
+<script>
+const cmData = {{ cm_json|safe }};
+const classes = {{ classes_json|safe }};
+
+// Build heatmap-style confusion matrix using a stacked bar workaround
+// Actually we'll render it as a visual grid
+const cmCanvas = document.getElementById('cmChart');
+const ctx = cmCanvas.getContext('2d');
+
+// Draw CM as image
+const n = classes.length;
+const cellSize = Math.min(65, 260 / n);
+const offsetX = 90, offsetY = 50;
+cmCanvas.width = offsetX + n * cellSize + 20;
+cmCanvas.height = offsetY + n * cellSize + 40;
+
+const maxVal = Math.max(...cmData.flat());
+
+// Clear background (transparent since it's on a card)
+ctx.clearRect(0, 0, cmCanvas.width, cmCanvas.height);
+
+function drawRoundRect(ctx, x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.lineTo(x + w - r, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+  ctx.lineTo(x + w, y + h - r);
+  ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+  ctx.lineTo(x + r, y + h);
+  ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+  ctx.lineTo(x, y + r);
+  ctx.quadraticCurveTo(x, y, x + r, y);
+  ctx.closePath();
+}
+
+for (let i = 0; i < n; i++) {
+  for (let j = 0; j < n; j++) {
+    const val = cmData[i][j];
+    const intensity = maxVal > 0 ? val / maxVal : 0;
+    
+    // Modern purple/blue color scheme
+    const isDiag = (i === j);
+    
+    let fillStyle;
+    if (val === 0) {
+      fillStyle = 'rgba(255, 255, 255, 0.03)';
+    } else if (isDiag) {
+      // True positives (Purple to Blue gradient depending on intensity)
+      fillStyle = `rgba(168, 85, 247, ${0.2 + intensity * 0.8})`;
+    } else {
+      // Errors (Reddish)
+      fillStyle = `rgba(239, 68, 68, ${0.15 + intensity * 0.7})`;
+    }
+    
+    ctx.fillStyle = fillStyle;
+    drawRoundRect(ctx, offsetX + j * cellSize, offsetY + i * cellSize, cellSize - 4, cellSize - 4, 8);
+    ctx.fill();
+    
+    // Border for cells
+    ctx.strokeStyle = isDiag && val > 0 ? `rgba(168, 85, 247, ${0.4 + intensity*0.6})` : 'rgba(255,255,255,0.05)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+
+    if (val > 0) {
+      ctx.fillStyle = intensity > 0.4 ? '#ffffff' : '#cbd5e1';
+      ctx.font = `bold ${Math.max(12, cellSize * 0.35)}px 'Segoe UI', system-ui, sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(val, offsetX + j * cellSize + (cellSize - 4) / 2, offsetY + i * cellSize + (cellSize - 4) / 2);
+    }
+  }
+}
+// Labels
+ctx.fillStyle = '#94a3b8';
+ctx.font = '500 12px "Segoe UI", system-ui, sans-serif';
+ctx.textAlign = 'right';
+for (let i = 0; i < n; i++) {
+  ctx.fillText(classes[i], offsetX - 10, offsetY + i * cellSize + (cellSize - 4) / 2);
+}
+ctx.textAlign = 'center';
+for (let j = 0; j < n; j++) {
+  ctx.fillText(classes[j], offsetX + j * cellSize + (cellSize - 4) / 2, offsetY - 15);
+}
+// Axes titles
+ctx.fillStyle = '#64748b';
+ctx.font = '600 11px "Segoe UI", system-ui, sans-serif';
+ctx.letterSpacing = '1px';
+ctx.save(); 
+ctx.translate(14, offsetY + (n * cellSize) / 2); 
+ctx.rotate(-Math.PI / 2);
+ctx.textAlign = 'center'; 
+ctx.fillText('ACTUAL', 0, 0); 
+ctx.restore();
+ctx.fillText('PREDICTED', offsetX + (n * cellSize) / 2, cmCanvas.height - 6);
+
+// Feature importance chart
+const featLabels = {{ feat_labels_json|safe }};
+const featValues = {{ feat_values_json|safe }};
+if (featLabels.length > 0 && document.getElementById('featChart')) {
+  const featCanvas = document.getElementById('featChart');
+  const featCtx = featCanvas.getContext('2d');
+  
+  // Create beautiful gradient
+  const gradient = featCtx.createLinearGradient(0, 0, 400, 0);
+  gradient.addColorStop(0, 'rgba(245, 158, 11, 0.8)');
+  gradient.addColorStop(1, 'rgba(239, 68, 68, 0.8)');
+
+  new Chart(featCanvas, {
+    type: 'bar',
+    data: {
+      labels: featLabels.map(l => l.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase())),
+      datasets: [{
+        label: 'Importance',
+        data: featValues,
+        backgroundColor: gradient,
+        hoverBackgroundColor: 'rgba(245, 158, 11, 1)',
+        borderRadius: 6,
+        borderSkipped: false,
+        barPercentage: 0.6
+      }]
+    },
+    options: {
+      indexAxis: 'y',
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: { 
+        legend: { display: false },
+        tooltip: {
+          backgroundColor: 'rgba(17, 24, 39, 0.9)',
+          titleColor: '#f1f5f9',
+          bodyColor: '#cbd5e1',
+          borderColor: 'rgba(245, 158, 11, 0.3)',
+          borderWidth: 1,
+          padding: 10,
+          displayColors: false,
+          callbacks: {
+            label: function(context) {
+              return 'Importance: ' + context.parsed.x.toFixed(4);
+            }
+          }
+        }
+      },
+      scales: {
+        x: { 
+          ticks: { color: '#64748b', font: { size: 11, family: "'Segoe UI', sans-serif" } }, 
+          grid: { color: 'rgba(255,255,255,0.05)', drawBorder: false },
+          border: { display: false }
+        },
+        y: { 
+          ticks: { color: '#cbd5e1', font: { size: 12, family: "'Segoe UI', sans-serif", weight: '500' } }, 
+          grid: { display: false },
+          border: { display: false }
+        },
+      },
+      animation: {
+        duration: 1500,
+        easing: 'easeOutQuart'
+      }
+    }
+  });
+}
+</script>
+{% endblock %}

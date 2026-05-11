@@ -1,0 +1,444 @@
+{% extends 'base.html' %}
+{% block title %}Satellite Image Analysis — DisasterAI{% endblock %}
+
+{% block extra_css %}
+<style>
+.upload-box {
+  border: 2px dashed var(--border); border-radius: 12px; padding: 2rem 1rem;
+  text-align: center; cursor: pointer; transition: all .25s; background: var(--bg-card2);
+}
+.upload-box:hover, .upload-box.dragover { border-color: var(--accent-blue); background: rgba(59,130,246,.07); }
+.upload-box img.thumb { max-height: 160px; border-radius: 8px; object-fit: cover; width:100%; }
+.result-img { width:100%; border-radius:10px; border:1px solid var(--border); }
+.conf-bar { height:10px; border-radius:999px; background:var(--border); overflow:hidden; margin-top:4px; }
+.conf-fill { height:100%; border-radius:999px; transition:width .8s; }
+.cnn-badge {
+  display:inline-flex; align-items:center; gap:.5rem; padding:.5rem 1.2rem;
+  border-radius:999px; font-weight:700; font-size:1rem;
+}
+.damage-ring { position:relative; display:inline-flex; align-items:center; justify-content:center; }
+.damage-ring svg { transform: rotate(-90deg); }
+.damage-label { position:absolute; text-align:center; }
+.tab-btn { background:transparent; border:1px solid var(--border); color:var(--text-muted);
+  padding:.35rem .9rem; border-radius:8px; font-size:.83rem; cursor:pointer; transition:all .2s; }
+.tab-btn.active { background:rgba(59,130,246,.18); border-color:var(--accent-blue); color:var(--accent-blue); }
+.slider-wrap { position:relative; overflow:hidden; border-radius:10px; user-select:none; }
+.slider-wrap img { display:block; width:100%; }
+.slider-after {
+  position:absolute; top:0; left:0; width:50%; height:100%; overflow:hidden;
+  border-right:2px solid #fff;
+}
+.slider-after img { width:200%; max-width:none; }
+.slider-handle {
+  position:absolute; top:0; left:50%; width:36px; height:100%; cursor:ew-resize;
+  display:flex; align-items:center; justify-content:center; transform:translateX(-50%);
+}
+.slider-handle::before {
+  content:''; width:3px; height:100%; background:#fff; box-shadow:0 0 8px #0008;
+}
+.slider-handle-icon {
+  position:absolute; width:36px; height:36px; background:#fff; border-radius:50%;
+  display:flex; align-items:center; justify-content:center; box-shadow:0 2px 10px #0005;
+  color:#0a0e1a; font-size:.85rem; font-weight:700;
+}
+.log-row td { font-size:.82rem; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+  <div>
+    <div class="section-title"><i class="fas fa-satellite me-2" style="color:var(--accent-blue)"></i>Satellite Image Analysis</div>
+    <div class="section-sub">CNN damage detection + OpenCV before/after comparison</div>
+  </div>
+  <div class="d-flex gap-2 flex-wrap">
+    <button class="btn btn-outline-custom" id="buildCnnBtn" onclick="buildCNN()">
+      <i class="fas fa-microchip me-1"></i>
+      {% if cnn_ready %}CNN Ready ✓{% else %}Build CNN Model{% endif %}
+    </button>
+    <button class="btn-primary-custom" onclick="loadSamples()">
+      <i class="fas fa-images me-1"></i>Load Sample Images
+    </button>
+  </div>
+</div>
+
+{% if not cnn_ready %}
+<div class="alert alert-custom mb-3" style="background:rgba(245,158,11,.1);border:1px solid rgba(245,158,11,.3);color:var(--accent-amber)">
+  <i class="fas fa-triangle-exclamation me-2"></i>
+  CNN model not built yet. Click <b>Build CNN Model</b> to train it (uses TensorFlow if installed, otherwise sklearn SVM).
+</div>
+{% endif %}
+
+<div id="cnnProgress" class="d-none mb-3 card-dark">
+  <div class="d-flex align-items-center gap-3">
+    <div class="spinner-border text-primary"></div>
+    <div>
+      <b>Training CNN model…</b><br>
+      <small style="color:var(--text-muted)" id="cnnProgressMsg">Building Conv2D layers and generating synthetic training data…</small>
+    </div>
+  </div>
+  <div class="progress-custom mt-2"><div class="progress-fill" id="cnnProgBar" style="background:var(--accent-blue);width:0%;transition:width 1s"></div></div>
+</div>
+
+<div id="cnnResult" class="d-none mb-3 card-dark" style="border-color:rgba(34,197,94,.3)"></div>
+
+<div class="row g-3 mb-3">
+  <!-- Upload Panel -->
+  <div class="col-lg-5">
+    <div class="card-dark h-100">
+      <div class="section-title" style="font-size:1rem;margin-bottom:1rem">
+        <i class="fas fa-upload me-2" style="color:var(--accent-teal)"></i>Image Input
+      </div>
+
+      <!-- Sample selector -->
+      <div class="mb-3">
+        <label class="form-label" style="color:var(--text-muted);font-size:.83rem">SAMPLE IMAGE PAIR</label>
+        <select class="form-select" id="sampleSelect" style="background:var(--bg-card2);border-color:var(--border);color:var(--text-primary)">
+          <option value="">— select a sample pair —</option>
+          {% for p in sample_pairs %}
+          <option value="{{ p.name }}">{{ p.name }}</option>
+          {% endfor %}
+        </select>
+        <small style="color:var(--text-muted)">Or upload your own images below</small>
+      </div>
+
+      <div class="row g-2 mb-3">
+        <div class="col-6">
+          <label style="font-size:.8rem;color:var(--text-muted)">BEFORE IMAGE</label>
+          <div class="upload-box" id="beforeBox" onclick="document.getElementById('beforeInput').click()">
+            <i class="fas fa-image fa-2x mb-2" style="color:var(--text-muted)"></i>
+            <div style="font-size:.8rem;color:var(--text-muted)">Click to upload</div>
+          </div>
+          <input type="file" id="beforeInput" accept="image/*" class="d-none" onchange="previewImg(this,'beforeBox')">
+        </div>
+        <div class="col-6">
+          <label style="font-size:.8rem;color:var(--text-muted)">AFTER IMAGE</label>
+          <div class="upload-box" id="afterBox" onclick="document.getElementById('afterInput').click()">
+            <i class="fas fa-image fa-2x mb-2" style="color:var(--text-muted)"></i>
+            <div style="font-size:.8rem;color:var(--text-muted)">Click to upload</div>
+          </div>
+          <input type="file" id="afterInput" accept="image/*" class="d-none" onchange="previewImg(this,'afterBox')">
+        </div>
+      </div>
+
+      <button class="btn-primary-custom w-100" id="analyzeBtn" onclick="runAnalysis()">
+        <i class="fas fa-magnifying-glass-chart me-2"></i>Analyze Images
+      </button>
+    </div>
+  </div>
+
+  <!-- Results Panel -->
+  <div class="col-lg-7">
+    <div class="card-dark h-100" id="resultsPanel">
+      <div class="section-title" style="font-size:1rem;margin-bottom:1rem">
+        <i class="fas fa-chart-area me-2" style="color:var(--accent-purple)"></i>Analysis Results
+      </div>
+      <div id="resultsPlaceholder" style="text-align:center;padding:3rem 0;color:var(--text-muted)">
+        <i class="fas fa-satellite-dish fa-3x mb-3" style="opacity:.3"></i>
+        <div>Select images and click <b>Analyze Images</b> to see results</div>
+      </div>
+      <div id="resultsContent" class="d-none">
+        <!-- CNN Result -->
+        <div class="row g-3 mb-3">
+          <div class="col-md-5 text-center">
+            <div style="font-size:.78rem;color:var(--text-muted);text-transform:uppercase;margin-bottom:.5rem">Damage Level</div>
+            <div class="damage-ring" id="damageRing">
+              <svg width="110" height="110" viewBox="0 0 110 110">
+                <circle cx="55" cy="55" r="46" fill="none" stroke="var(--border)" stroke-width="10"/>
+                <circle cx="55" cy="55" r="46" fill="none" stroke="#ef4444" stroke-width="10"
+                  stroke-dasharray="289" stroke-dashoffset="289" stroke-linecap="round" id="damageArc"/>
+              </svg>
+              <div class="damage-label">
+                <div style="font-size:1.5rem;font-weight:800" id="damagePct">0%</div>
+                <div style="font-size:.7rem;color:var(--text-muted)">Damage</div>
+              </div>
+            </div>
+            <div class="mt-2">
+              <div style="font-size:.8rem;color:var(--text-muted)">Affected Regions</div>
+              <div style="font-size:1.4rem;font-weight:700" id="affectedCount">0</div>
+            </div>
+          </div>
+          <div class="col-md-7">
+            <div style="font-size:.78rem;color:var(--text-muted);text-transform:uppercase;margin-bottom:.5rem">CNN Classification</div>
+            <div class="cnn-badge mb-3" id="cnnClassBadge" style="background:rgba(59,130,246,.15);color:var(--accent-blue);border:1px solid rgba(59,130,246,.3)">
+              <i class="fas fa-brain"></i><span id="cnnClass">—</span>
+            </div>
+            <div style="font-size:.8rem;color:var(--text-muted)">Confidence</div>
+            <div class="conf-bar"><div class="conf-fill" id="confFill" style="background:var(--accent-blue);width:0%"></div></div>
+            <div style="font-size:.85rem;font-weight:700;margin-top:.3rem" id="confPct">0%</div>
+            <div style="font-size:.78rem;color:var(--text-muted);margin-top:.5rem">Backend: <span id="cnnBackend">—</span></div>
+
+            <div style="font-size:.78rem;color:var(--text-muted);text-transform:uppercase;margin-top:1rem;margin-bottom:.3rem">Class Probabilities</div>
+            <div id="probBars"></div>
+          </div>
+        </div>
+
+        <!-- Image tabs -->
+        <div class="d-flex gap-2 mb-2 flex-wrap">
+          <button class="tab-btn active" onclick="showTab('comparison')" id="tab-comparison">Before/After</button>
+          <button class="tab-btn" onclick="showTab('heatmap')" id="tab-heatmap">Diff Heatmap</button>
+          <button class="tab-btn" onclick="showTab('annotated')" id="tab-annotated">Damage Regions</button>
+          <button class="tab-btn" onclick="showTab('blend')" id="tab-blend">Blend Overlay</button>
+        </div>
+
+        <div id="tab-comparison-pane">
+          <div class="slider-wrap" id="compSlider">
+            <img id="sliderBefore" src="" alt="Before">
+            <div class="slider-after" id="sliderAfterDiv">
+              <img id="sliderAfter" src="" alt="After">
+            </div>
+            <div class="slider-handle" id="sliderHandle">
+              <div class="slider-handle-icon">⇄</div>
+            </div>
+          </div>
+          <div style="font-size:.75rem;color:var(--text-muted);text-align:center;margin-top:.3rem">Drag to compare Before ↔ After</div>
+        </div>
+        <div id="tab-heatmap-pane" class="d-none"><img id="heatmapImg" class="result-img" src="" alt="Heatmap"></div>
+        <div id="tab-annotated-pane" class="d-none"><img id="annotatedImg" class="result-img" src="" alt="Annotated"></div>
+        <div id="tab-blend-pane" class="d-none"><img id="blendImg" class="result-img" src="" alt="Blend"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Recent Analyses -->
+{% if recent %}
+<div class="premium-panel">
+  <div class="panel-head">
+    <div>
+      <h5 class="panel-title"><i class="fas fa-clock-rotate-left" style="color:var(--accent-amber)"></i>Recent Satellite Analyses</h5>
+      <div class="panel-sub">Latest before/after image assessments with CNN confidence</div>
+    </div>
+    <span class="stat-badge badge-purple">{{ recent|length }} Logs</span>
+  </div>
+  <div class="panel-body table-responsive pt-2">
+  <table class="table table-dark-custom">
+    <thead><tr>
+      <th>Time</th><th>Damage %</th><th>Regions</th><th>CNN Prediction</th><th>Confidence</th><th>Backend</th>
+    </tr></thead>
+    <tbody>
+      {% for r in recent %}
+      <tr class="log-row">
+        <td>
+          <div class="model-name">{{ r.analyzed_at|date:"d M" }}</div>
+          <div class="muted-small">{{ r.analyzed_at|date:"H:i" }}</div>
+        </td>
+        <td>
+          <span class="score-pill" style="{% if r.damage_percentage > 50 %}background:linear-gradient(135deg,rgba(239,68,68,.30),rgba(245,158,11,.12));border-color:rgba(239,68,68,.4);color:#fee2e2{% elif r.damage_percentage > 25 %}background:linear-gradient(135deg,rgba(245,158,11,.30),rgba(239,68,68,.10));border-color:rgba(245,158,11,.4);color:#fef3c7{% endif %}">
+            {{ r.damage_percentage|floatformat:2 }}%
+          </span>
+        </td>
+        <td><span class="stat-badge badge-blue" style="font-size:.75rem">{{ r.affected_regions }} Regions</span></td>
+        <td>
+          <div class="model-name">{{ r.cnn_prediction|default:"—" }}</div>
+          <div class="muted-small">CNN class</div>
+        </td>
+        <td>
+          <div class="d-flex align-items-center gap-2">
+            <div class="mini-progress"><span style="width:{{ r.cnn_confidence|floatformat:0 }}%"></span></div>
+            <span class="score-pill">{{ r.cnn_confidence|floatformat:1 }}%</span>
+          </div>
+        </td>
+        <td><span class="stat-badge badge-purple" style="font-size:.75rem">{{ r.cnn_backend|default:"—" }}</span></td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block extra_js %}
+<script>
+const CSRF = '{{ csrf_token }}';
+
+// ── Upload preview ─────────────────────────────────────────────────────────
+function previewImg(input, boxId) {
+  const box = document.getElementById(boxId);
+  if (!input.files[0]) return;
+  const reader = new FileReader();
+  reader.onload = e => {
+    box.innerHTML = `<img class="thumb" src="${e.target.result}">`;
+  };
+  reader.readAsDataURL(input.files[0]);
+}
+
+['beforeBox','afterBox'].forEach(id=>{
+  const box=document.getElementById(id);
+  box.addEventListener('dragover',e=>{e.preventDefault();box.classList.add('dragover');});
+  box.addEventListener('dragleave',()=>box.classList.remove('dragover'));
+  box.addEventListener('drop',e=>{
+    e.preventDefault(); box.classList.remove('dragover');
+    const file=e.dataTransfer.files[0]; if(!file) return;
+    const input=document.getElementById(id==='beforeBox'?'beforeInput':'afterInput');
+    const dt=new DataTransfer(); dt.items.add(file); input.files=dt.files;
+    previewImg(input,id);
+  });
+});
+
+// ── Load samples ────────────────────────────────────────────────────────────
+function loadSamples() {
+  fetch("{% url 'load_samples' %}",{method:'POST',headers:{'X-CSRFToken':CSRF}})
+    .then(r=>r.json()).then(d=>{
+      if(d.success) {
+        const sel=document.getElementById('sampleSelect');
+        sel.innerHTML='<option value="">— select a sample pair —</option>';
+        d.pairs.forEach(p=>sel.innerHTML+=`<option value="${p}">${p}</option>`);
+        alert('✓ Sample images loaded! Select one from the dropdown.');
+      } else alert('Error: '+d.error);
+    });
+}
+
+// ── Run Analysis ────────────────────────────────────────────────────────────
+function runAnalysis() {
+  const btn=document.getElementById('analyzeBtn');
+  btn.disabled=true; btn.innerHTML='<span class="spinner-border-sm spinner-border me-2"></span>Analyzing…';
+
+  const sampleName=document.getElementById('sampleSelect').value;
+  const beforeFile=document.getElementById('beforeInput').files[0];
+  const afterFile=document.getElementById('afterInput').files[0];
+
+  if(!sampleName && (!beforeFile||!afterFile)) {
+    alert('Please select a sample or upload both before and after images.');
+    btn.disabled=false; btn.innerHTML='<i class="fas fa-magnifying-glass-chart me-2"></i>Analyze Images';
+    return;
+  }
+
+  const fd=new FormData();
+  fd.append('csrfmiddlewaretoken',CSRF);
+  if(sampleName) { fd.append('sample_name',sampleName); }
+  else { fd.append('before_image',beforeFile); fd.append('after_image',afterFile); }
+
+  fetch("{% url 'satellite_ajax' %}",{method:'POST',body:fd})
+    .then(r=>r.json())
+    .then(d=>{
+      btn.disabled=false; btn.innerHTML='<i class="fas fa-magnifying-glass-chart me-2"></i>Analyze Images';
+      if(d.error){alert('Error: '+d.error);return;}
+      showResults(d);
+    })
+    .catch(e=>{
+      btn.disabled=false; btn.innerHTML='<i class="fas fa-magnifying-glass-chart me-2"></i>Analyze Images';
+      alert('Request failed: '+e);
+    });
+}
+
+function showResults(d) {
+  document.getElementById('resultsPlaceholder').classList.add('d-none');
+  document.getElementById('resultsContent').classList.remove('d-none');
+
+  const an=d.analysis, cn=d.cnn;
+  const pct=an.damage_percentage||0;
+
+  // Damage ring
+  document.getElementById('damagePct').textContent=pct+'%';
+  document.getElementById('affectedCount').textContent=an.affected_regions||0;
+  const circ=289;
+  document.getElementById('damageArc').setAttribute('stroke-dashoffset', circ-(circ*pct/100));
+  const arcColor=pct>50?'#ef4444':pct>25?'#f59e0b':'#22c55e';
+  document.getElementById('damageArc').setAttribute('stroke',arcColor);
+
+  // CNN
+  if(cn.success) {
+    document.getElementById('cnnClass').textContent=cn.class_display||cn.class||'Unknown';
+    document.getElementById('cnnBackend').textContent=cn.backend||'—';
+    const conf=cn.confidence||0;
+    document.getElementById('confFill').style.width=conf+'%';
+    document.getElementById('confPct').textContent=conf.toFixed(1)+'%';
+
+    const probColors={flood_damage:'#38bdf8',fire_damage:'#ef4444',earthquake_damage:'#f97316',no_damage:'#22c55e'};
+    let probHtml='';
+    Object.entries(cn.probabilities||{}).forEach(([cls,pv])=>{
+      const c=probColors[cls]||'#a855f7';
+      probHtml+=`<div class="d-flex align-items-center gap-2 mb-1">
+        <div style="font-size:.75rem;color:var(--text-muted);width:110px;flex-shrink:0">${cls.replace(/_/g,' ')}</div>
+        <div class="conf-bar" style="flex:1"><div class="conf-fill" style="background:${c};width:${pv}%"></div></div>
+        <div style="font-size:.75rem;width:38px;text-align:right">${pv}%</div></div>`;
+    });
+    document.getElementById('probBars').innerHTML=probHtml;
+  } else {
+    document.getElementById('cnnClass').textContent='Model not trained';
+  }
+
+  // Images
+  if(an.before_b64) document.getElementById('sliderBefore').src='data:image/jpeg;base64,'+an.before_b64;
+  if(an.after_b64)  document.getElementById('sliderAfter').src='data:image/jpeg;base64,'+an.after_b64;
+  if(an.diff_heatmap) document.getElementById('heatmapImg').src='data:image/jpeg;base64,'+an.diff_heatmap;
+  if(an.annotated)    document.getElementById('annotatedImg').src='data:image/jpeg;base64,'+an.annotated;
+  if(an.blend_heatmap) document.getElementById('blendImg').src='data:image/jpeg;base64,'+an.blend_heatmap;
+
+  initSlider();
+}
+
+// ── Tab switching ────────────────────────────────────────────────────────────
+function showTab(name) {
+  ['comparison','heatmap','annotated','blend'].forEach(t=>{
+    document.getElementById('tab-'+t+'-pane').classList.toggle('d-none', t!==name);
+    document.getElementById('tab-'+t).classList.toggle('active', t===name);
+  });
+}
+
+// ── Before/After slider ──────────────────────────────────────────────────────
+function initSlider() {
+  const wrap=document.getElementById('compSlider');
+  const afterDiv=document.getElementById('sliderAfterDiv');
+  const handle=document.getElementById('sliderHandle');
+  let dragging=false;
+
+  function setPos(x) {
+    const rect=wrap.getBoundingClientRect();
+    let pct=Math.min(Math.max((x-rect.left)/rect.width,0),1)*100;
+    afterDiv.style.width=pct+'%';
+    handle.style.left=pct+'%';
+  }
+
+  handle.addEventListener('mousedown',e=>{dragging=true;e.preventDefault();});
+  wrap.addEventListener('mousemove',e=>{if(dragging)setPos(e.clientX);});
+  document.addEventListener('mouseup',()=>dragging=false);
+  handle.addEventListener('touchstart',e=>{dragging=true;});
+  wrap.addEventListener('touchmove',e=>{if(dragging)setPos(e.touches[0].clientX);});
+  document.addEventListener('touchend',()=>dragging=false);
+}
+
+// ── Build CNN ────────────────────────────────────────────────────────────────
+function buildCNN() {
+  const btn=document.getElementById('buildCnnBtn');
+  const prog=document.getElementById('cnnProgress');
+  const progBar=document.getElementById('cnnProgBar');
+  const progMsg=document.getElementById('cnnProgressMsg');
+  const resultDiv=document.getElementById('cnnResult');
+  btn.disabled=true; prog.classList.remove('d-none'); resultDiv.classList.add('d-none');
+
+  const msgs=['Building Conv2D layers…','Generating synthetic training data…','Training on 600 image patches…','Evaluating validation accuracy…','Saving model to disk…'];
+  let i=0, pct=0;
+  const iv=setInterval(()=>{
+    pct=Math.min(pct+18, 90);
+    progBar.style.width=pct+'%';
+    if(i<msgs.length) progMsg.textContent=msgs[i++];
+  },1800);
+
+  fetch("{% url 'setup_cnn' %}",{method:'POST',headers:{'X-CSRFToken':CSRF}})
+    .then(r=>r.json())
+    .then(d=>{
+      clearInterval(iv); progBar.style.width='100%';
+      setTimeout(()=>{
+        prog.classList.add('d-none'); btn.disabled=false;
+        if(d.success) {
+          btn.innerHTML='<i class="fas fa-microchip me-1"></i>CNN Ready ✓';
+          resultDiv.innerHTML=`<div class="d-flex align-items-center gap-3 flex-wrap">
+            <i class="fas fa-check-circle fa-2x" style="color:#22c55e"></i>
+            <div>
+              <b style="color:#22c55e">CNN Model Built Successfully</b><br>
+              <small style="color:var(--text-muted)">Backend: ${d.backend} &nbsp;|&nbsp; Accuracy: <b>${d.accuracy}%</b> &nbsp;|&nbsp; Classes: ${(d.classes||[]).join(', ')}</small>
+            </div>
+          </div>`;
+          resultDiv.classList.remove('d-none');
+        } else {
+          resultDiv.innerHTML=`<div style="color:#ef4444"><i class="fas fa-circle-xmark me-2"></i>${d.error}</div>`;
+          resultDiv.classList.remove('d-none');
+        }
+      }, 500);
+    });
+}
+</script>
+{% endblock %}

@@ -1,0 +1,80 @@
+{% extends 'base.html' %}
+{% load dict_tags %}
+{% block title %}DisasterAI — All Metrics{% endblock %}
+{% block content %}
+
+<h1 class="section-title">Model Metrics</h1>
+<p class="section-sub">Performance summary of all trained models</p>
+
+{% if not grouped %}
+<div class="card-dark text-center py-5">
+  <i class="fas fa-brain fa-3x mb-3" style="opacity:.2"></i>
+  <h5>No models trained yet</h5>
+  <p style="color:var(--text-muted)">Go to the Training page to train your first model.</p>
+  <a href="{% url 'train' %}" class="btn btn-primary-custom">Start Training</a>
+</div>
+{% else %}
+  {% for disaster_type, model_list in grouped.items %}
+  <div class="mb-4">
+    <div class="d-flex align-items-center gap-2 mb-3">
+      {% if disaster_type == 'flood' %}<i class="fas fa-water fa-lg disaster-icon-flood"></i>
+      {% elif disaster_type == 'earthquake' %}<i class="fas fa-mountain-sun fa-lg disaster-icon-earthquake"></i>
+      {% else %}<i class="fas fa-fire fa-lg disaster-icon-wildfire"></i>{% endif %}
+      <h5 style="font-weight:800; margin:0">{{ disaster_type|capfirst }} Models</h5>
+    </div>
+    <div class="premium-panel">
+      <div class="panel-head">
+        <div>
+          <h5 class="panel-title">
+            {% if disaster_type == 'flood' %}<i class="fas fa-water disaster-icon-flood"></i>
+            {% elif disaster_type == 'earthquake' %}<i class="fas fa-mountain-sun disaster-icon-earthquake"></i>
+            {% else %}<i class="fas fa-fire disaster-icon-wildfire"></i>{% endif %}
+            {{ disaster_type|capfirst }} Models
+          </h5>
+          <div class="panel-sub">Accuracy, precision, recall and F1 score from latest training runs</div>
+        </div>
+        <span class="stat-badge badge-blue">{{ model_list|length }} Model{{ model_list|length|pluralize }}</span>
+      </div>
+      <div class="panel-body table-responsive pt-2">
+        <table class="table table-dark-custom mb-0">
+          <thead>
+            <tr>
+              <th>Algorithm</th>
+              <th>Accuracy</th>
+              <th>Precision</th>
+              <th>Recall</th>
+              <th>F1-Score</th>
+              <th>Trained</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for m in model_list %}
+            <tr>
+              <td style="font-weight:600">{{ m.get_algorithm_display }}</td>
+              <td>
+                <div class="d-flex align-items-center gap-2">
+                  <div class="mini-progress"><span style="width:{{ m.accuracy|pct_width }}%"></span></div>
+                  <span class="score-pill">{{ m.accuracy|pct }}</span>
+                </div>
+              </td>
+              <td><span class="score-pill">{{ m.precision|pct }}</span></td>
+              <td><span class="score-pill">{{ m.recall|pct }}</span></td>
+              <td><span class="score-pill">{{ m.f1_score|pct }}</span></td>
+              <td style="font-size:.8rem;color:var(--text-muted)">{{ m.trained_at|date:"M d H:i" }}</td>
+              <td>
+                <a href="{% url 'metrics_detail' m.pk %}" class="btn btn-primary-custom" style="padding:.3rem .8rem;font-size:.8rem">
+                  <i class="fas fa-chart-bar me-1"></i>Details
+                </a>
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+  {% endfor %}
+{% endif %}
+
+{% endblock %}

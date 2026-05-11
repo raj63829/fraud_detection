@@ -1,0 +1,146 @@
+{% extends 'base.html' %}
+{% block title %}GIS Disaster Map — DisasterAI{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<style>
+  #map { height: calc(100vh - 200px); border-radius:14px; border:1px solid var(--border); }
+  .map-sidebar {
+    position:absolute; top:0; right:0; width:280px; height:100%;
+    background:rgba(17,24,39,0.97); border-left:1px solid var(--border);
+    padding:1rem; overflow-y:auto; z-index:1000; border-radius:0 14px 14px 0;
+  }
+  .map-wrapper { position:relative; }
+  .legend-dot { width:11px; height:11px; border-radius:50%; display:inline-block; margin-right:6px; }
+  .filter-btn {
+    cursor:pointer; padding:.3rem .75rem; border-radius:8px; border:1px solid var(--border);
+    background:transparent; color:var(--text-muted); font-size:.82rem; transition:all .2s;
+  }
+  .filter-btn.active { background:rgba(59,130,246,.2); border-color:var(--accent-blue); color:var(--accent-blue); }
+  .zone-card {
+    background:var(--bg-card2); border:1px solid var(--border); border-radius:8px;
+    padding:.5rem .75rem; margin-bottom:.4rem; font-size:.8rem; cursor:pointer; transition:border-color .2s;
+  }
+  .zone-card:hover { border-color:var(--accent-blue); }
+  .leaflet-popup-content-wrapper {
+    background:var(--bg-card)!important; color:var(--text-primary)!important;
+    border:1px solid var(--border)!important; border-radius:10px!important;
+  }
+  .leaflet-popup-tip { background:var(--bg-card)!important; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+  <div>
+    <div class="section-title"><i class="fas fa-map-marked-alt me-2" style="color:var(--accent-teal)"></i>GIS Disaster Map</div>
+    <div class="section-sub">Interactive geospatial visualization — India disaster zones</div>
+  </div>
+  <div class="d-flex gap-2 flex-wrap">
+    <button class="filter-btn active" onclick="filterMap('all')" id="btn-all">All</button>
+    <button class="filter-btn" onclick="filterMap('flood')" id="btn-flood"><i class="fas fa-water me-1"></i>Flood</button>
+    <button class="filter-btn" onclick="filterMap('earthquake')" id="btn-earthquake"><i class="fas fa-house-crack me-1"></i>Quake</button>
+    <button class="filter-btn" onclick="filterMap('wildfire')" id="btn-wildfire"><i class="fas fa-fire me-1"></i>Fire</button>
+    <button class="filter-btn" onclick="toggleHeatmap()" id="btn-heat"><i class="fas fa-fire-flame-curved me-1"></i>Heatmap</button>
+  </div>
+</div>
+
+<div class="d-flex gap-2 mb-3 flex-wrap">
+  <div class="metric-box" style="flex:1;min-width:110px"><div class="val" style="color:var(--accent-teal)">{{ total_zones }}</div><div class="lbl">Zones</div></div>
+  <div class="metric-box" style="flex:1;min-width:110px"><div class="val" style="color:#38bdf8">{{ zone_counts.flood }}</div><div class="lbl">Flood</div></div>
+  <div class="metric-box" style="flex:1;min-width:110px"><div class="val" style="color:#f97316">{{ zone_counts.earthquake }}</div><div class="lbl">Seismic</div></div>
+  <div class="metric-box" style="flex:1;min-width:110px"><div class="val" style="color:#ef4444">{{ zone_counts.wildfire }}</div><div class="lbl">Wildfire</div></div>
+  <div class="metric-box" style="flex:1;min-width:110px"><div class="val" style="color:var(--accent-purple)">{{ total_predictions }}</div><div class="lbl">Predictions</div></div>
+</div>
+
+<div class="map-wrapper">
+  <div id="map"></div>
+  <div class="map-sidebar">
+    <div style="font-weight:700;font-size:.95rem;margin-bottom:.75rem"><i class="fas fa-layer-group me-2" style="color:var(--accent-blue)"></i>Zones</div>
+    <div class="card-dark2 mb-3 p-2">
+      <div style="font-size:.72rem;color:var(--text-muted);text-transform:uppercase;margin-bottom:.4rem">Legend</div>
+      <div class="d-flex align-items-center mb-1"><span class="legend-dot" style="background:#38bdf8"></span><span style="font-size:.8rem">Flood</span></div>
+      <div class="d-flex align-items-center mb-1"><span class="legend-dot" style="background:#f97316"></span><span style="font-size:.8rem">Earthquake</span></div>
+      <div class="d-flex align-items-center mb-1"><span class="legend-dot" style="background:#ef4444"></span><span style="font-size:.8rem">Wildfire</span></div>
+      <div class="d-flex align-items-center"><span class="legend-dot" style="background:#a855f7"></span><span style="font-size:.8rem">Satellite</span></div>
+    </div>
+    <div id="zone-list"></div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://unpkg.com/leaflet.heat@0.2.0/dist/leaflet-heat.js"></script>
+<script>
+const COLORS = {flood:'#38bdf8', earthquake:'#f97316', wildfire:'#ef4444', unknown:'#a855f7'};
+let map, heatLayer, allLayers=[], heatActive=false, currentFilter='all';
+
+map = L.map('map',{center:[20.5937,78.9629],zoom:5});
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{
+  attribution:'© OpenStreetMap contributors', maxZoom:18
+}).addTo(map);
+
+function makeIcon(type){
+  const c=COLORS[type]||'#94a3b8';
+  return L.divIcon({className:'',
+    html:`<div style="width:16px;height:16px;border-radius:50%;background:${c};border:3px solid #fff;box-shadow:0 0 8px ${c}99;"></div>`,
+    iconSize:[16,16],iconAnchor:[8,8]});
+}
+
+function filterMap(type){
+  currentFilter=type;
+  document.querySelectorAll('.filter-btn').forEach(b=>b.classList.remove('active'));
+  document.getElementById('btn-'+(type==='all'?'all':type)).classList.add('active');
+  allLayers.forEach(({layer,dtype})=>{
+    if(type==='all'||dtype===type) map.addLayer(layer); else map.removeLayer(layer);
+  });
+}
+
+function toggleHeatmap(){
+  const btn=document.getElementById('btn-heat');
+  if(heatActive){map.removeLayer(heatLayer);heatActive=false;btn.classList.remove('active');}
+  else{map.addLayer(heatLayer);heatActive=true;btn.classList.add('active');}
+}
+
+const sevColor=s=>s==='High'?'#ef4444':s==='Medium'?'#f59e0b':'#22c55e';
+
+fetch("{% url 'map_data' %}").then(r=>r.json()).then(data=>{
+  const pts=[], zoneList=document.getElementById('zone-list');
+
+  data.zones.forEach(z=>{
+    const c=COLORS[z.type]||'#94a3b8';
+    const circle=L.circle([z.lat,z.lng],{
+      radius:z.radius, color:c, fillColor:c, fillOpacity:0.15, weight:2
+    }).bindPopup(`<div style="min-width:170px"><b style="color:${c}">${z.name}</b><br>
+      <span style="color:#94a3b8">Type:</span> ${z.type}<br>
+      <span style="color:#94a3b8">Severity:</span> <b style="color:${sevColor(z.severity)}">${z.severity}</b></div>`);
+    circle.addTo(map);
+    allLayers.push({layer:circle,dtype:z.type});
+    pts.push([z.lat,z.lng,z.severity==='High'?1:z.severity==='Medium'?.6:.3]);
+
+    zoneList.innerHTML+=`<div class="zone-card" onclick="map.setView([${z.lat},${z.lng}],8)">
+      <div class="d-flex justify-content-between">
+        <span style="color:${c}">${z.name}</span>
+        <b style="color:${sevColor(z.severity)}">${z.severity}</b>
+      </div>
+      <small style="color:var(--text-muted)">${z.type.charAt(0).toUpperCase()+z.type.slice(1)}</small></div>`;
+  });
+
+  data.markers.forEach(m=>{
+    const marker=L.marker([m.lat,m.lng],{icon:makeIcon(m.type)})
+      .bindPopup(`<div style="min-width:180px"><b style="color:${COLORS[m.type]||'#fff'}">${m.label}</b><br>
+        <span style="color:#94a3b8">Confidence:</span> ${m.confidence}%<br>
+        <span style="color:#94a3b8">Time:</span> ${m.timestamp}<br>
+        ${m.damage_pct!==undefined?`<span style="color:#94a3b8">Damage:</span> ${m.damage_pct}%<br>`:''}
+        <span style="color:#94a3b8">Source:</span> ${m.source}</div>`);
+    marker.addTo(map);
+    allLayers.push({layer:marker,dtype:m.type});
+    pts.push([m.lat,m.lng,0.8]);
+  });
+
+  heatLayer=L.heatLayer(pts,{radius:40,blur:25,maxZoom:10,
+    gradient:{0.3:'#38bdf8',0.6:'#f59e0b',1.0:'#ef4444'}});
+});
+</script>
+{% endblock %}

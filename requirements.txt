@@ -1,0 +1,10 @@
+django>=4.2
+pandas
+numpy
+scikit-learn
+joblib
+matplotlib
+seaborn
+Pillow
+opencv-python-headless
+tensorflow

@@ -1,0 +1,207 @@
+{% extends 'base.html' %}
+{% load dict_tags %}
+{% block title %}DisasterAI — Home{% endblock %}
+{% block content %}
+
+<!-- HERO -->
+<div class="card-dark mb-4 glow-blue" style="background: linear-gradient(135deg, #0f172a 0%, #1e1b4b 100%); border-color: rgba(59,130,246,.3)">
+  <div class="row align-items-center g-0">
+    <div class="col-md-8 p-4">
+      <div class="mb-3">
+        <span class="stat-badge badge-blue me-2"><i class="fas fa-satellite-dish"></i> AI Powered</span>
+        <span class="stat-badge badge-teal"><i class="fas fa-map-location-dot"></i> Geospatial ML</span>
+      </div>
+      <h1 style="font-size:2.2rem; font-weight:900; line-height:1.2">
+        Hybrid Disaster<br>
+        <span style="background:linear-gradient(135deg,#3b82f6,#14b8a6);-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text">Prediction System</span>
+      </h1>
+      <p class="mt-3" style="color:var(--text-muted); max-width:520px">
+        An IEEE-level ML platform integrating Random Forest, SVM, and Gradient Boosting models
+        for real-time flood, earthquake, and wildfire risk prediction from geospatial datasets.
+      </p>
+      <div class="d-flex flex-wrap gap-2 mt-4">
+        <a href="{% url 'train' %}" class="btn btn-primary-custom"><i class="fas fa-brain me-2"></i>Train Models</a>
+        <a href="{% url 'predict' %}" class="btn btn-outline-custom"><i class="fas fa-bolt me-2"></i>Make Prediction</a>
+      </div>
+    </div>
+    <div class="col-md-4 text-center py-4 d-none d-md-block">
+      <div style="font-size:6rem; opacity:.6">
+        <i class="fas fa-satellite-dish" style="color:var(--accent-blue)"></i>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- STATS ROW -->
+<div class="row g-3 mb-4">
+  <div class="col-6 col-md-3">
+    <div class="metric-box">
+      <div class="val" style="color:var(--accent-blue)">{{ trained_count }}</div>
+      <div class="lbl">Models Trained</div>
+    </div>
+  </div>
+  <div class="col-6 col-md-3">
+    <div class="metric-box">
+      <div class="val" style="color:var(--accent-teal)">{{ prediction_count }}</div>
+      <div class="lbl">Predictions Made</div>
+    </div>
+  </div>
+  <div class="col-6 col-md-3">
+    <div class="metric-box">
+      <div class="val" style="color:var(--accent-amber)">3</div>
+      <div class="lbl">Disaster Types</div>
+    </div>
+  </div>
+  <div class="col-6 col-md-3">
+    <div class="metric-box">
+      <div class="val" style="color:var(--accent-green)">3,000</div>
+      <div class="lbl">Dataset Records</div>
+    </div>
+  </div>
+</div>
+
+<!-- DISASTER MODULES -->
+<h2 class="section-title mb-1">Prediction Modules</h2>
+<p class="section-sub">Three specialized ML pipelines for different disaster types</p>
+
+<div class="row g-3 mb-4">
+  <div class="col-md-4">
+    <div class="card-dark h-100">
+      <div class="d-flex align-items-center gap-3 mb-3">
+        <div style="width:48px;height:48px;background:rgba(56,189,248,.15);border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:1.4rem">
+          <i class="fas fa-water" style="color:#38bdf8"></i>
+        </div>
+        <div>
+          <div style="font-weight:700;font-size:1.05rem">Flood Prediction</div>
+          <div style="font-size:.8rem;color:var(--text-muted)">Random Forest</div>
+        </div>
+      </div>
+      <p style="font-size:.88rem;color:var(--text-muted)">Predicts flood occurrence from rainfall, river level, humidity, and soil moisture data.</p>
+      <div class="d-flex flex-wrap gap-1 mb-3">
+        <span class="stat-badge badge-blue" style="font-size:.72rem">Rainfall</span>
+        <span class="stat-badge badge-blue" style="font-size:.72rem">River Level</span>
+        <span class="stat-badge badge-blue" style="font-size:.72rem">Soil Moisture</span>
+      </div>
+      <a href="{% url 'train' %}?type=flood" class="btn btn-outline-custom w-100" style="font-size:.85rem"><i class="fas fa-play me-1"></i>Train / Predict</a>
+    </div>
+  </div>
+  <div class="col-md-4">
+    <div class="card-dark h-100">
+      <div class="d-flex align-items-center gap-3 mb-3">
+        <div style="width:48px;height:48px;background:rgba(249,115,22,.15);border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:1.4rem">
+          <i class="fas fa-mountain-sun" style="color:#f97316"></i>
+        </div>
+        <div>
+          <div style="font-weight:700;font-size:1.05rem">Earthquake Damage</div>
+          <div style="font-size:.8rem;color:var(--text-muted)">Support Vector Machine</div>
+        </div>
+      </div>
+      <p style="font-size:.88rem;color:var(--text-muted)">Classifies damage level (Low/Medium/High) from seismic magnitude, depth, and impact data.</p>
+      <div class="d-flex flex-wrap gap-1 mb-3">
+        <span class="stat-badge badge-amber" style="font-size:.72rem">Magnitude</span>
+        <span class="stat-badge badge-amber" style="font-size:.72rem">Depth</span>
+        <span class="stat-badge badge-amber" style="font-size:.72rem">Buildings</span>
+      </div>
+      <a href="{% url 'train' %}?type=earthquake" class="btn btn-outline-custom w-100" style="font-size:.85rem"><i class="fas fa-play me-1"></i>Train / Predict</a>
+    </div>
+  </div>
+  <div class="col-md-4">
+    <div class="card-dark h-100">
+      <div class="d-flex align-items-center gap-3 mb-3">
+        <div style="width:48px;height:48px;background:rgba(239,68,68,.15);border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:1.4rem">
+          <i class="fas fa-fire" style="color:#ef4444"></i>
+        </div>
+        <div>
+          <div style="font-weight:700;font-size:1.05rem">Wildfire Risk</div>
+          <div style="font-size:.8rem;color:var(--text-muted)">Gradient Boosting</div>
+        </div>
+      </div>
+      <p style="font-size:.88rem;color:var(--text-muted)">Assesses wildfire risk from temperature, wind, vegetation index, and humidity parameters.</p>
+      <div class="d-flex flex-wrap gap-1 mb-3">
+        <span class="stat-badge badge-red" style="font-size:.72rem">Temperature</span>
+        <span class="stat-badge badge-red" style="font-size:.72rem">Wind Speed</span>
+        <span class="stat-badge badge-red" style="font-size:.72rem">Vegetation</span>
+      </div>
+      <a href="{% url 'train' %}?type=wildfire" class="btn btn-outline-custom w-100" style="font-size:.85rem"><i class="fas fa-play me-1"></i>Train / Predict</a>
+    </div>
+  </div>
+</div>
+
+<!-- BEST MODELS + RECENT PREDICTIONS -->
+<div class="row g-3">
+  <div class="col-md-7">
+    <div class="premium-panel h-100">
+      <div class="panel-head">
+        <div>
+          <h5 class="panel-title"><i class="fas fa-trophy" style="color:var(--accent-amber)"></i>Best Trained Models</h5>
+          <div class="panel-sub">Top performing model selected for each disaster class</div>
+        </div>
+        <span class="stat-badge badge-blue">{{ best_models|length }} Active</span>
+      </div>
+      {% if best_models %}
+      <div class="panel-body pt-2">
+        <table class="table table-dark-custom">
+          <thead><tr><th>Disaster</th><th>Algorithm</th><th>Accuracy</th><th>F1-Score</th><th></th></tr></thead>
+          <tbody>
+          {% for m in best_models %}
+          <tr>
+            <td>
+              {% if m.disaster_type == 'flood' %}<i class="fas fa-water me-1 disaster-icon-flood"></i>
+              {% elif m.disaster_type == 'earthquake' %}<i class="fas fa-mountain-sun me-1 disaster-icon-earthquake"></i>
+              {% else %}<i class="fas fa-fire me-1 disaster-icon-wildfire"></i>{% endif %}
+              {{ m.get_disaster_type_display }}
+            </td>
+            <td>
+              <div class="model-name">{{ m.get_algorithm_display }}</div>
+              <div class="muted-small">Last trained {{ m.trained_at|date:"M d, H:i" }}</div>
+            </td>
+            <td>
+              <div class="d-flex align-items-center gap-2">
+                <div class="mini-progress"><span style="width:{{ m.accuracy|pct_width }}%"></span></div>
+                <span class="score-pill">{{ m.accuracy|pct }}</span>
+              </div>
+            </td>
+            <td><span class="score-pill">{{ m.f1_score|pct }}</span></td>
+            <td><a href="{% url 'metrics_detail' m.pk %}" class="btn btn-outline-custom" style="padding:.25rem .7rem;font-size:.78rem">View</a></td>
+          </tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% else %}
+        <div class="panel-body text-center py-4" style="color:var(--text-muted)">
+          <i class="fas fa-brain fa-2x mb-2" style="opacity:.3"></i>
+          <p class="mb-3">No models trained yet.</p>
+          <a href="{% url 'train' %}" class="btn btn-primary-custom">Train Now</a>
+        </div>
+      {% endif %}
+    </div>
+  </div>
+  <div class="col-md-5">
+    <div class="card-dark h-100">
+      <h5 class="section-title" style="font-size:1rem">Recent Predictions</h5>
+      {% if recent_predictions %}
+        {% for p in recent_predictions %}
+        <div class="d-flex justify-content-between align-items-center py-2" style="border-bottom:1px solid var(--border)">
+          <div>
+            <div style="font-weight:600;font-size:.88rem">
+              {% if p.disaster_type == 'flood' %}<i class="fas fa-water me-1 disaster-icon-flood"></i>
+              {% elif p.disaster_type == 'earthquake' %}<i class="fas fa-mountain-sun me-1 disaster-icon-earthquake"></i>
+              {% else %}<i class="fas fa-fire me-1 disaster-icon-wildfire"></i>{% endif %}
+              {{ p.prediction }}
+            </div>
+            <div style="font-size:.75rem;color:var(--text-muted)">{{ p.timestamp|date:"M d, H:i" }}</div>
+          </div>
+          <span class="stat-badge {% if p.confidence > 70 %}badge-green{% elif p.confidence > 40 %}badge-amber{% else %}badge-red{% endif %}" style="font-size:.75rem">
+            {{ p.confidence|floatformat:0 }}%
+          </span>
+        </div>
+        {% endfor %}
+      {% else %}
+        <div class="text-center py-4" style="color:var(--text-muted); font-size:.9rem">No predictions yet.</div>
+      {% endif %}
+    </div>
+  </div>
+</div>
+
+{% endblock %}

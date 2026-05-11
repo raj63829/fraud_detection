@@ -1,0 +1,296 @@
+{% extends 'base.html' %}
+{% block title %}DisasterAI — Predict{% endblock %}
+{% block extra_css %}
+<style>
+  .input-dark {
+    background: var(--bg-card2);
+    border: 1px solid var(--border);
+    color: var(--text-primary);
+    border-radius: 8px;
+    padding: .5rem .85rem;
+    width: 100%;
+    font-size: .9rem;
+    transition: border-color .2s;
+  }
+  .input-dark:focus { outline: none; border-color: var(--accent-blue); }
+  .input-dark::placeholder { color: var(--text-muted); }
+  .result-box { border-radius: 12px; padding: 1.5rem; text-align: center; display: none; }
+  .result-box.show { display: block; animation: fadeIn .4s ease; }
+  @keyframes fadeIn { from { opacity:0; transform:translateY(10px) } to { opacity:1; transform:translateY(0) } }
+  .proba-bar { height: 28px; border-radius: 6px; display: flex; align-items: center; padding: 0 .75rem; font-size: .82rem; font-weight: 600; margin-bottom: .4rem; transition: width .6s ease; }
+  .select-dark {
+    background: var(--bg-card2); border: 1px solid var(--border); color: var(--text-primary);
+    border-radius: 8px; padding: .5rem .85rem; width: 100%; font-size: .9rem;
+  }
+  .select-dark:focus { outline: none; border-color: var(--accent-blue); }
+  .select-dark option { background: var(--bg-card2); }
+</style>
+{% endblock %}
+{% block content %}
+
+<h1 class="section-title">Prediction Interface</h1>
+<p class="section-sub">Input geospatial and environmental parameters to predict disaster risk</p>
+
+<div class="row g-4">
+  <!-- LEFT: FORM -->
+  <div class="col-md-6">
+    <div class="card-dark">
+      <h5 style="font-weight:700; margin-bottom:1.25rem"><i class="fas fa-sliders me-2" style="color:var(--accent-blue)"></i>Input Parameters</h5>
+
+      <!-- Disaster Type -->
+      <div class="mb-3">
+        <label class="form-label" style="font-size:.8rem; color:var(--text-muted); text-transform:uppercase; letter-spacing:.05em">Disaster Type</label>
+        <div class="d-flex gap-2">
+          <button class="btn btn-primary-custom flex-1 type-btn active-type" data-type="flood" onclick="setType('flood',this)">
+            <i class="fas fa-water me-1"></i>Flood
+          </button>
+          <button class="btn btn-outline-custom flex-1 type-btn" data-type="earthquake" onclick="setType('earthquake',this)">
+            <i class="fas fa-mountain-sun me-1"></i>Earthquake
+          </button>
+          <button class="btn btn-outline-custom flex-1 type-btn" data-type="wildfire" onclick="setType('wildfire',this)">
+            <i class="fas fa-fire me-1"></i>Wildfire
+          </button>
+        </div>
+      </div>
+
+      <!-- Algorithm -->
+      <div class="mb-4">
+        <label class="form-label" style="font-size:.8rem; color:var(--text-muted); text-transform:uppercase; letter-spacing:.05em">Algorithm</label>
+        <select class="select-dark" id="algoSelect">
+          <option value="random_forest">Random Forest</option>
+          <option value="svm">Support Vector Machine</option>
+          <option value="gradient_boosting">Gradient Boosting</option>
+          <option value="decision_tree">Decision Tree</option>
+          <option value="logistic_regression">Logistic Regression</option>
+        </select>
+        <div id="algoWarning" class="mt-1" style="font-size:.78rem; color:var(--accent-amber); display:none">
+          <i class="fas fa-triangle-exclamation me-1"></i>This combination may not be trained yet.
+        </div>
+      </div>
+
+      <!-- Dynamic fields -->
+      <div id="inputFields"></div>
+
+      <button class="btn btn-primary-custom w-100 mt-2" id="predictBtn" onclick="runPrediction()">
+        <i class="fas fa-bolt me-2"></i>Run Prediction
+      </button>
+    </div>
+  </div>
+
+  <!-- RIGHT: RESULT -->
+  <div class="col-md-6">
+    <div class="card-dark mb-4">
+      <h5 style="font-weight:700; margin-bottom:1.25rem"><i class="fas fa-bullseye me-2" style="color:var(--accent-green)"></i>Prediction Result</h5>
+
+      <div id="emptyState" class="text-center py-4" style="color:var(--text-muted)">
+        <i class="fas fa-bolt fa-2x mb-2" style="opacity:.2"></i>
+        <p>Fill in the parameters and click "Run Prediction"</p>
+      </div>
+
+      <div id="loadingState" class="text-center py-4 d-none">
+        <div class="spinner-border" style="color:var(--accent-blue)"></div>
+        <p class="mt-2" style="color:var(--text-muted)">Running ML model…</p>
+      </div>
+
+      <div id="resultBox" class="d-none">
+        <div class="result-box" id="resultInner" style="margin-bottom:1rem">
+          <div id="resultIcon" style="font-size:2.5rem; margin-bottom:.5rem"></div>
+          <div id="resultLabel" style="font-size:1.8rem; font-weight:900"></div>
+          <div id="resultConf" style="font-size:.88rem; color:var(--text-muted); margin-top:.25rem"></div>
+        </div>
+        <!-- Probability bars -->
+        <div id="probaSection">
+          <div style="font-size:.8rem; color:var(--text-muted); text-transform:uppercase; letter-spacing:.05em; margin-bottom:.75rem">Class Probabilities</div>
+          <div id="probaBars"></div>
+        </div>
+      </div>
+
+      <div id="errorBox" class="d-none" style="background:rgba(239,68,68,.1); border:1px solid rgba(239,68,68,.3); border-radius:10px; padding:1rem; color:var(--accent-red); font-size:.9rem"></div>
+    </div>
+
+    <!-- RECENT PREDICTIONS -->
+    <div class="card-dark">
+      <h5 style="font-weight:700; margin-bottom:1rem"><i class="fas fa-clock-rotate-left me-2" style="color:var(--text-muted)"></i>Recent Predictions</h5>
+      <div id="recentList">
+        {% for p in recent %}
+        <div class="d-flex justify-content-between align-items-center py-2" style="border-bottom:1px solid var(--border)">
+          <div>
+            <span style="font-weight:600; font-size:.88rem">
+              {% if p.disaster_type == 'flood' %}<i class="fas fa-water me-1 disaster-icon-flood"></i>
+              {% elif p.disaster_type == 'earthquake' %}<i class="fas fa-mountain-sun me-1 disaster-icon-earthquake"></i>
+              {% else %}<i class="fas fa-fire me-1 disaster-icon-wildfire"></i>{% endif %}
+              {{ p.prediction }}
+            </span>
+            <div style="font-size:.75rem; color:var(--text-muted)">{{ p.timestamp|date:"M d, H:i" }} &bull; {{ p.disaster_type }}</div>
+          </div>
+          <span class="stat-badge {% if p.confidence > 70 %}badge-green{% elif p.confidence > 40 %}badge-amber{% else %}badge-red{% endif %}" style="font-size:.75rem">
+            {{ p.confidence|floatformat:0 }}%
+          </span>
+        </div>
+        {% empty %}
+          <p style="color:var(--text-muted); font-size:.88rem">No predictions yet.</p>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+</div>
+
+{% endblock %}
+{% block extra_js %}
+<script>
+const FEATURE_COLS = {{ feature_cols|safe }};
+const TRAINED_MODELS = {{ trained_models|safe }};
+
+const FIELD_META = {
+  rainfall_mm: { label: 'Rainfall (mm)', placeholder: '0–500', min: 0, max: 500 },
+  river_level_m: { label: 'River Level (m)', placeholder: '0–15', min: 0, max: 15 },
+  humidity_percent: { label: 'Humidity (%)', placeholder: '0–100', min: 0, max: 100 },
+  temperature_c: { label: 'Temperature (°C)', placeholder: '0–50', min: -10, max: 60 },
+  soil_moisture_percent: { label: 'Soil Moisture (%)', placeholder: '0–100', min: 0, max: 100 },
+  wind_speed_kmh: { label: 'Wind Speed (km/h)', placeholder: '0–200', min: 0, max: 200 },
+  magnitude: { label: 'Magnitude (Richter)', placeholder: '1–10', min: 1, max: 10 },
+  depth_km: { label: 'Depth (km)', placeholder: '1–700', min: 1, max: 700 },
+  latitude: { label: 'Latitude', placeholder: '-90 to 90', min: -90, max: 90 },
+  longitude: { label: 'Longitude', placeholder: '-180 to 180', min: -180, max: 180 },
+  buildings_affected: { label: 'Buildings Affected', placeholder: '0–100000', min: 0, max: 100000 },
+  casualties: { label: 'Casualties', placeholder: '0–50000', min: 0, max: 50000 },
+  vegetation_index: { label: 'Vegetation Index (NDVI)', placeholder: '0–1', min: 0, max: 1 },
+  burned_area_hectares: { label: 'Burned Area (ha)', placeholder: '0–100000', min: 0, max: 100000 },
+};
+
+const ICONS = {
+  '0': '✅', '1': '🌊', 'Low': '🟢', 'Medium': '🟡', 'High': '🔴',
+  'flood': '🌊', 'earthquake': '🪨', 'wildfire': '🔥'
+};
+
+let currentType = 'flood';
+
+function setType(type, btn) {
+  currentType = type;
+  document.querySelectorAll('.type-btn').forEach(b => {
+    b.classList.remove('btn-primary-custom');
+    b.classList.add('btn-outline-custom');
+  });
+  btn.classList.remove('btn-outline-custom');
+  btn.classList.add('btn-primary-custom');
+  renderFields();
+  checkTrainStatus();
+}
+
+function checkTrainStatus() {
+  const algo = document.getElementById('algoSelect').value;
+  const trained = TRAINED_MODELS.some(m => m.disaster_type === currentType && m.algorithm === algo);
+  document.getElementById('algoWarning').style.display = trained ? 'none' : 'block';
+}
+
+function renderFields() {
+  const fields = FEATURE_COLS[currentType] || [];
+  const container = document.getElementById('inputFields');
+  const rows = [];
+  for (let i = 0; i < fields.length; i += 2) {
+    const f1 = fields[i];
+    const f2 = fields[i + 1];
+    const m1 = FIELD_META[f1] || { label: f1, placeholder: '' };
+    const m2 = f2 ? FIELD_META[f2] || { label: f2, placeholder: '' } : null;
+    rows.push(`
+      <div class="row g-2 mb-2">
+        <div class="col-6">
+          <label style="font-size:.78rem; color:var(--text-muted); margin-bottom:.3rem; display:block">${m1.label}</label>
+          <input type="number" class="input-dark" id="field_${f1}" placeholder="${m1.placeholder}" step="any" min="${m1.min ?? ''}" max="${m1.max ?? ''}">
+        </div>
+        ${m2 ? `<div class="col-6">
+          <label style="font-size:.78rem; color:var(--text-muted); margin-bottom:.3rem; display:block">${m2.label}</label>
+          <input type="number" class="input-dark" id="field_${f2}" placeholder="${m2.placeholder}" step="any" min="${m2.min ?? ''}" max="${m2.max ?? ''}">
+        </div>` : '<div class="col-6"></div>'}
+      </div>
+    `);
+  }
+  container.innerHTML = rows.join('');
+}
+
+async function runPrediction() {
+  const algo = document.getElementById('algoSelect').value;
+  const fields = FEATURE_COLS[currentType] || [];
+  const inputs = {};
+  for (const f of fields) {
+    const el = document.getElementById('field_' + f);
+    inputs[f] = el ? parseFloat(el.value) || 0 : 0;
+  }
+
+  document.getElementById('emptyState').classList.add('d-none');
+  document.getElementById('loadingState').classList.remove('d-none');
+  document.getElementById('resultBox').classList.add('d-none');
+  document.getElementById('errorBox').classList.add('d-none');
+
+  try {
+    const resp = await fetch("{% url 'predict_ajax' %}", {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-CSRFToken': getCookie('csrftoken') },
+      body: JSON.stringify({ disaster_type: currentType, algorithm: algo, inputs }),
+    });
+    const data = await resp.json();
+    document.getElementById('loadingState').classList.add('d-none');
+
+    if (data.error) {
+      document.getElementById('errorBox').textContent = '⚠️ ' + data.error;
+      document.getElementById('errorBox').classList.remove('d-none');
+      return;
+    }
+
+    // Show result
+    const pred = data.prediction;
+    const conf = data.confidence;
+    const probas = data.probabilities;
+
+    const iconEl = document.getElementById('resultIcon');
+    const labelEl = document.getElementById('resultLabel');
+    const confEl = document.getElementById('resultConf');
+    const inner = document.getElementById('resultInner');
+
+    iconEl.textContent = ICONS[pred] || ICONS[currentType] || '📊';
+    labelEl.textContent = pred;
+    confEl.textContent = `Confidence: ${conf.toFixed(1)}%`;
+
+    const bgMap = {
+      '0': 'rgba(34,197,94,.1)', '1': 'rgba(59,130,246,.15)',
+      'Low': 'rgba(34,197,94,.1)', 'Medium': 'rgba(245,158,11,.1)', 'High': 'rgba(239,68,68,.1)'
+    };
+    const borderMap = {
+      '0': 'rgba(34,197,94,.4)', '1': 'rgba(59,130,246,.4)',
+      'Low': 'rgba(34,197,94,.4)', 'Medium': 'rgba(245,158,11,.4)', 'High': 'rgba(239,68,68,.4)'
+    };
+    inner.style.background = bgMap[pred] || 'rgba(255,255,255,.05)';
+    inner.style.border = `1px solid ${borderMap[pred] || 'var(--border)'}`;
+
+    // Probability bars
+    const colorMap = { Low: '#22c55e', Medium: '#f59e0b', High: '#ef4444', '0': '#22c55e', '1': '#3b82f6' };
+    const probaBars = document.getElementById('probaBars');
+    probaBars.innerHTML = Object.entries(probas).map(([cls, pct]) =>
+      `<div style="margin-bottom:.4rem">
+        <div style="display:flex;justify-content:space-between;font-size:.78rem;color:var(--text-muted);margin-bottom:.2rem">
+          <span>${cls}</span><span>${pct.toFixed(1)}%</span>
+        </div>
+        <div style="background:var(--border);border-radius:999px;height:10px;overflow:hidden">
+          <div style="width:${pct}%;height:100%;background:${colorMap[cls] || '#3b82f6'};border-radius:999px;transition:width .6s ease"></div>
+        </div>
+      </div>`
+    ).join('');
+
+    document.getElementById('resultBox').classList.remove('d-none');
+  } catch (e) {
+    document.getElementById('loadingState').classList.add('d-none');
+    document.getElementById('errorBox').textContent = 'Network error: ' + e.message;
+    document.getElementById('errorBox').classList.remove('d-none');
+  }
+}
+
+function getCookie(name) {
+  const v = document.cookie.match('(^|;) ?' + name + '=([^;]*)(;|$)');
+  return v ? v[2] : null;
+}
+
+document.getElementById('algoSelect').addEventListener('change', checkTrainStatus);
+renderFields();
+checkTrainStatus();
+</script>
+{% endblock %}
